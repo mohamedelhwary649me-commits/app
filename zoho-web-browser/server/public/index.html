@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zoho Web Browser</title>
+<style>
+  :root {
+    --bg: #f4f6fa; --bar: #ffffff; --line: #dfe3ea; --text: #1d2433; --muted: #6b7385;
+    --accent: #e42527; --field: #f1f3f7; --hover: #eef0f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14171d; --bar: #1c2028; --line: #2c323d; --text: #e7eaf0; --muted: #9aa3b5;
+      --accent: #ff5a5c; --field: #252a34; --hover: #2a303b;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  .bar { display: flex; gap: 6px; align-items: center; padding: 8px; background: var(--bar);
+    border-bottom: 1px solid var(--line); }
+  .bar button { flex: none; width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--text); font-size: 17px; cursor: pointer; display: grid; place-items: center; }
+  .bar button:hover { background: var(--hover); }
+  .bar button:disabled { opacity: .35; cursor: default; background: transparent; }
+  form { flex: 1; display: flex; min-width: 0; }
+  #addr { flex: 1; min-width: 0; height: 34px; border: 1px solid transparent; border-radius: 17px; padding: 0 14px;
+    background: var(--field); color: var(--text); font-size: 14px; direction: ltr; text-align: left; outline: none; }
+  #addr:focus { border-color: var(--accent); background: var(--bar); }
+  .progress { height: 2px; background: var(--accent); width: 0; transition: width .3s; }
+  .progress.loading { width: 70%; transition: width 6s cubic-bezier(.1,.7,.2,1); }
+  .progress.done { width: 100%; opacity: 0; transition: width .2s, opacity .4s .2s; }
+  main { flex: 1; position: relative; }
+  iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  #home { position: absolute; inset: 0; overflow: auto; padding: 40px 16px; text-align: center; }
+  #home h1 { font-size: 22px; margin: 10px 0 6px; }
+  #home p { color: var(--muted); margin: 0 0 24px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px;
+    max-width: 640px; margin: 0 auto; }
+  .tile { padding: 14px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bar);
+    cursor: pointer; color: var(--text); font: inherit; }
+  .tile:hover { border-color: var(--accent); }
+  .tile small { display: block; color: var(--muted); direction: ltr; margin-top: 4px; font-size: 11px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <button id="back" title="رجوع">&#x2192;</button>
+    <button id="fwd" title="تقدم">&#x2190;</button>
+    <button id="reload" title="تحديث">&#x21bb;</button>
+    <button id="homeBtn" title="الرئيسية">&#x2302;</button>
+    <form id="go"><input id="addr" autocomplete="off" spellcheck="false"
+      placeholder="اكتب عنوان موقع أو كلمة بحث… example.com"></form>
+    <button id="ext" title="فتح في نافذة جديدة">&#x2197;</button>
+  </div>
+  <div class="progress" id="prog"></div>
+  <main>
+    <div id="home">
+      <h1>متصفح داخل Zoho</h1>
+      <p>اكتب أي عنوان في الشريط بالأعلى، أو اختر موقعاً</p>
+      <div class="tiles" id="tiles"></div>
+    </div>
+    <iframe id="view" class="hidden" referrerpolicy="same-origin"
+      allow="fullscreen; clipboard-write; autoplay; encrypted-media; picture-in-picture"></iframe>
+  </main>
+<script>
+(function () {
+  var SITES = [
+    ['ويكيبيديا', 'https://ar.wikipedia.org'],
+    ['بحث DuckDuckGo', 'https://duckduckgo.com/html/'],
+    ['Zoho', 'https://www.zoho.com'],
+    ['Hacker News', 'https://news.ycombinator.com'],
+    ['BBC عربي', 'https://www.bbc.com/arabic'],
+    ['example.com', 'https://example.com']
+  ];
+  var $ = function (id) { return document.getElementById(id); };
+  var view = $('view'), addr = $('addr'), prog = $('prog'), home = $('home');
+  var currentUrl = '';
+
+  function toProxy(u) {
+    var x = new URL(u);
+    return '/p/' + x.protocol.slice(0, -1) + '/' + x.host + x.pathname + x.search + x.hash;
+  }
+  function fromProxy(p) {
+    var m = /^\/p\/(https?)\/([^/?#]+)(.*)$/.exec(p);
+    return m ? m[1] + '://' + m[2] + (m[3] || '/') : '';
+  }
+  function navigate(input) {
+    input = String(input || '').trim();
+    if (!input) return;
+    show(true);
+    loading();
+    view.src = '/go?url=' + encodeURIComponent(input);
+  }
+  function show(browsing) {
+    view.classList.toggle('hidden', !browsing);
+    home.classList.toggle('hidden', browsing);
+  }
+  function loading() { prog.className = 'progress'; void prog.offsetWidth; prog.className = 'progress loading'; }
+  function done() { prog.className = 'progress done'; }
+  function setUrl(u, title) {
+    if (!u) return;
+    currentUrl = u;
+    if (document.activeElement !== addr) addr.value = u;
+    document.title = (title ? title + ' — ' : '') + 'Zoho Web Browser';
+    try {
+      var q = new URL(location.href); q.searchParams.set('url', u); q.searchParams.delete('zwb_token');
+      history.replaceState(null, '', q.pathname + q.search);
+    } catch (e) {}
+    // Let a hosting Zoho widget know too.
+    try { if (window.parent !== window) window.parent.postMessage({ type: 'zwb:nav', url: u, title: title || '' }, '*'); } catch (e) {}
+  }
+
+  view.addEventListener('load', function () {
+    done();
+    try {
+      var loc = view.contentWindow.location;
+      setUrl(fromProxy(loc.pathname + loc.search + loc.hash), view.contentDocument.title);
+    } catch (e) { /* cross-origin (e.g. a download) */ }
+  });
+  window.addEventListener('message', function (e) {
+    if (e.source === view.contentWindow && e.data && e.data.type === 'zwb:nav') setUrl(e.data.url, e.data.title);
+    // A Zoho widget can drive the browser: postMessage({type:'zwb:open', url:'...'})
+    if (e.data && e.data.type === 'zwb:open' && e.source === window.parent) navigate(e.data.url);
+  });
+
+  $('go').addEventListener('submit', function (e) { e.preventDefault(); addr.blur(); navigate(addr.value); });
+  addr.addEventListener('focus', function () { addr.select(); });
+  $('back').onclick = function () { try { view.contentWindow.history.back(); } catch (e) {} };
+  $('fwd').onclick = function () { try { view.contentWindow.history.forward(); } catch (e) {} };
+  $('reload').onclick = function () { if (currentUrl) { loading(); view.src = toProxy(currentUrl); } };
+  $('homeBtn').onclick = function () { show(false); addr.value = ''; };
+  $('ext').onclick = function () { if (currentUrl) window.open(currentUrl, '_blank', 'noopener'); };
+
+  var tiles = $('tiles');
+  SITES.forEach(function (s) {
+    var b = document.createElement('button');
+    b.className = 'tile';
+    b.textContent = s[0];
+    var small = document.createElement('small'); small.textContent = s[1].replace(/^https?:\/\//, '');
+    b.appendChild(small);
+    b.onclick = function () { navigate(s[1]); };
+    tiles.appendChild(b);
+  });
+
+  var start = new URL(location.href).searchParams.get('url');
+  if (start) navigate(start); else addr.focus();
+})();
+</script>
+</body>
+</html>

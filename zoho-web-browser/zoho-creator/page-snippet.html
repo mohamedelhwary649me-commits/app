@@ -1,0 +1,15 @@
+<%{
+    // ===== Zoho Creator → Page → HTML Snippet =====
+    // Add a page parameter named "url" (optional) to open a specific site:
+    //   https://creatorapp.zoho.com/<owner>/<app>/#Page:Web_Browser?url=https://example.com
+    proxy = "https://YOUR-PROXY-DOMAIN";
+    token = "CHANGE-ME";
+    src = proxy + "/?zwb_token=" + encodeUrl(token);
+    if (input.url != null && input.url != "")
+    {
+        src = src + "&url=" + encodeUrl(input.url);
+    }
+%>
+<iframe src="<%=src%>" style="width:100%;height:85vh;border:0;"
+        allow="fullscreen; clipboard-write; autoplay; encrypted-media"></iframe>
+<%}%>

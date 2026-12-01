@@ -1,0 +1,19 @@
+{
+  "name": "Web Browser",
+  "description": "Browse any website from inside Zoho Mail",
+  "version": "1.0.0",
+  "modules": {
+    "widgets": [
+      {
+        "location": "zoho.mail.preview.rightpanel",
+        "name": "Web Browser",
+        "url": "/app/widget.html"
+      },
+      {
+        "location": "zoho.mail.pinnedview.rightpanel",
+        "name": "Web Browser",
+        "url": "/app/widget.html"
+      }
+    ]
+  }
+}

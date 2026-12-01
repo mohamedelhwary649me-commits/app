@@ -1,0 +1,25 @@
+// Fallback with NO external server: fetch a page from Deluge and show its text.
+// Limits: no JavaScript, no CSS/images with relative paths, no interaction.
+// Use it only for simple read-only pages (articles, price lists, status pages).
+// Creator → Workflow → Functions → New function: string fetchPage(string url)
+string fetchPage(string url)
+{
+    resp = invokeurl
+    [
+        url :url
+        type :GET
+        detailed :true
+    ];
+    if (resp.get("responseCode") != 200)
+    {
+        return "<p>Error " + resp.get("responseCode") + "</p>";
+    }
+    html = resp.get("responseText").toString();
+    // Make relative links absolute so they at least open in a new tab.
+    rest = url.getSuffix("://");                        // example.com/path
+    host = if(rest.contains("/"), rest.getPrefix("/"), rest);
+    origin = url.getPrefix("://") + "://" + host;       // https://example.com
+    html = html.replaceAll("href=\"/", "target=\"_blank\" href=\"" + origin + "/");
+    html = html.replaceAll("src=\"/", "src=\"" + origin + "/");
+    return html;
+}
